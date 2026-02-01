@@ -1,0 +1,178 @@
+#!/bin/bash
+
+GREEN="\033[1;32m"
+YELLOW="\033[1;33m"
+BLUE="\033[1;34m"
+RED="\033[1;31m"
+RESET="\033[0m"
+
+spinner() {
+  local pid=$!
+  local delay=0.1
+  local spinstr='|/-\'
+  while ps -p $pid > /dev/null 2>&1; do
+    local temp=${spinstr#?}
+    printf " [%c]  " "$spinstr"
+    spinstr=$temp${spinstr%"$temp"}
+    sleep $delay
+    printf "\b\b\b\b\b\b"
+  done
+  printf "    \b\b\b\b"
+}
+
+clear
+echo -e "${BLUE}"
+echo "======================================="
+echo "        Vue 3 Modular Creator"
+echo "======================================="
+echo -e "${RESET}"
+
+echo -e "${YELLOW}Enter project name:${RESET}"
+read PROJECT_NAME
+
+echo -e "${BLUE}Creating Vue project...${RESET}"
+npm create vue@latest $PROJECT_NAME -- --default > /dev/null 2>&1 &
+spinner
+wait
+
+cd $PROJECT_NAME || {
+  echo -e "${RED}Failed to enter project directory.${RESET}"
+  exit 1
+}
+
+echo -e "${BLUE}Installing base dependencies...${RESET}"
+npm install > /dev/null 2>&1 &
+spinner
+wait
+
+echo -e "${GREEN}Base project ready.${RESET}"
+
+echo -e "${YELLOW}Install Pinia? (y/n default: n)${RESET}"
+read INSTALL_PINIA
+
+echo -e "${YELLOW}Install Vue Router? (y/n default: n)${RESET}"
+read INSTALL_ROUTER
+
+echo -e "${YELLOW}Install Electron? (y/n default: n)${RESET}"
+read INSTALL_ELECTRON
+
+echo -e "${YELLOW}Install Capacitor? (y/n default: n)${RESET}"
+read INSTALL_CAPACITOR
+
+echo -e "${YELLOW}Install Express backend? (y/n default: n)${RESET}"
+read INSTALL_EXPRESS
+
+if [ "$INSTALL_PINIA" = "y" ]; then
+  echo -e "${BLUE}Installing Pinia...${RESET}"
+  npm install pinia > /dev/null 2>&1 &
+  spinner
+  wait
+
+  sed -i "1i import { createPinia } from 'pinia'" src/main.js
+  sed -i "s/createApp(App)/const app = createApp(App)\nconst pinia = createPinia()\napp.use(pinia)/" src/main.js
+
+  echo -e "${GREEN}Pinia installed.${RESET}"
+fi
+
+if [ "$INSTALL_ROUTER" = "y" ]; then
+  echo -e "${BLUE}Installing Vue Router...${RESET}"
+  npm install vue-router > /dev/null 2>&1 &
+  spinner
+  wait
+
+  mkdir -p src/router
+
+cat <<EOF > src/router/index.js
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+
+]
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+EOF
+
+  sed -i "1i import { router } from './router'" src/main.js
+  sed -i "s/app.mount('#app')/app.use(router)\napp.mount('#app')/" src/main.js
+
+  echo -e "${GREEN}Vue Router installed.${RESET}"
+fi
+
+if [ "$INSTALL_ELECTRON" = "y" ]; then
+  echo -e "${BLUE}Installing Electron...${RESET}"
+  npm install --save-dev electron concurrently wait-on > /dev/null 2>&1 &
+  spinner
+  wait
+
+  mkdir electron
+
+cat <<EOF > electron/main.js
+const { app, BrowserWindow } = require('electron')
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1000,
+    height: 800
+  })
+
+  win.loadURL('http://localhost:5173')
+}
+
+app.whenReady().then(createWindow)
+EOF
+
+  npm pkg set main="electron/main.js" > /dev/null
+  npm pkg set scripts.electron="concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\"" > /dev/null
+
+  echo -e "${GREEN}Electron configured.${RESET}"
+fi
+
+if [ "$INSTALL_CAPACITOR" = "y" ]; then
+  echo -e "${BLUE}Installing Capacitor...${RESET}"
+  npm install @capacitor/core @capacitor/cli > /dev/null 2>&1 &
+  spinner
+  wait
+
+  npx cap init $PROJECT_NAME com.example.$PROJECT_NAME > /dev/null 2>&1
+
+  echo -e "${GREEN}Capacitor initialized.${RESET}"
+fi
+
+if [ "$INSTALL_EXPRESS" = "y" ]; then
+  echo -e "${BLUE}Installing Express...${RESET}"
+  npm install express > /dev/null 2>&1 &
+  spinner
+  wait
+
+  mkdir server
+
+cat <<EOF > server/index.js
+const express = require('express')
+const app = express()
+
+app.get('/api', (req, res) => {
+  res.json({ message: 'Hello from Express' })
+})
+
+app.listen(3000, () => {
+  console.log('Server running on http://localhost:3000')
+})
+EOF
+
+  npm pkg set scripts.server="node server/index.js" > /dev/null
+
+  echo -e "${GREEN}Express backend configured.${RESET}"
+fi
+
+echo -e "${BLUE}"
+echo "======================================="
+echo " Project setup completed successfully!"
+echo "======================================="
+echo -e "${RESET}"
+
+echo -e "${GREEN}Next steps:${RESET}"
+echo -e "cd $PROJECT_NAME"
+echo -e "npm run dev"
